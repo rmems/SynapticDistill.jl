@@ -836,3 +836,55 @@ end
     end
 
 end
+
+include(joinpath(@__DIR__, "..", "scripts", "spikenaut_replay.jl"))
+
+@testset "Spikenaut Q8.8 callback replay" begin
+    mktempdir() do dir
+        weights = zeros(Float32, 16, 16)
+        weights[2, 1] = 0.375f0
+        weights[1, 2] = -0.25f0
+        export_q88_mem(dir; weights, thresholds=fill(0.5f0, 16), decay=fill(0.5f0, 16))
+        @test SpikenautReplay.load_bank(dir).weights == weights
+        stimulus = [1; zeros(Int, 15)]
+        silent = zeros(Int, 16)
+        spike = copy(silent)
+        spike[2] = 1
+        frame(episode_id, step_idx, observed_spikes) =
+            (; episode_id, step_idx, stimulus, observed_spikes)
+        function write_frames(name, frames)
+            path = joinpath(dir, name)
+            write(path, join(JSON3.write.(frames), '\n') * "\n")
+            return path
+        end
+        train = write_frames("train.jsonl", [frame("train", t, spike) for t in 1:10])
+        test = write_frames("test.jsonl", [
+            frame("test-a", 0, silent), frame("test-a", 1, spike),
+            frame("test-a", 2, silent), frame("test-b", 0, silent),
+        ])
+        rows = SpikenautReplay.load_frames(test)
+        bank = SpikenautReplay.load_bank(dir)
+        @test SpikenautReplay.replay!(bank, rows) ==
+            (frames=4, mismatches=0, compared_bits=64)
+        @test bank.weights == weights
+
+        for rule in (:eprop, :ottt)
+            trained = SpikenautReplay.load_bank(dir)
+            SpikenautReplay.replay!(trained, SpikenautReplay.load_frames(train); rule)
+            @test trained.weights[2, 1] > weights[2, 1]
+            expected = SpikenautReplay.evaluate(dir, train, test; rule)
+            @test expected.baseline.mismatches == 0
+            @test expected == SpikenautReplay.evaluate(dir, train, test; rule)
+        end
+        @test_throws ArgumentError SpikenautReplay.evaluate(dir, train, train)
+        gap = write_frames("gap.jsonl", [frame("a", 0, silent), frame("a", 2, spike)])
+        @test_throws ArgumentError SpikenautReplay.load_frames(gap)
+        interleaved = write_frames("interleaved.jsonl",
+            [frame("a", 0, silent), frame("b", 0, silent), frame("a", 1, spike)])
+        @test_throws ArgumentError SpikenautReplay.load_frames(interleaved)
+        invalid = write_frames("invalid.jsonl", [frame("a", 0, [1, 0])])
+        @test_throws ArgumentError SpikenautReplay.load_frames(invalid)
+        write(joinpath(dir, "parameters_decay.mem"), "0080\n")
+        @test_throws ArgumentError SpikenautReplay.load_bank(dir)
+    end
+end

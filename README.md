@@ -213,6 +213,52 @@ Cite: **Spikenaut Scientist** · exp-008..023.
 
 The GitHub wiki is **enabled under rmems** (`has_wiki: true`). Browse [`rmems/SynapticDistill.jl/wiki`](https://github.com/rmems/SynapticDistill.jl/wiki) (HTTP 200). Wiki remote: `https://github.com/rmems/SynapticDistill.jl.wiki.git`. Pages already exist (Home, Overview, Getting Started, and the rest of the transferred map). Live install / blob links on those pages should use `rmems/SynapticDistill.jl`. Generated Devin DeepWiki footers that still cite a pre-transfer `Limen-Neural/SynapticDistill.jl` snapshot are historical provenance only.
 
+### Offline replay of a published merged_v2 bank
+
+The separate [replay example](scripts/spikenaut_replay.jl) loads the published
+16×16 hidden bank from signed Q8.8 memory files. It reads the threshold and decay
+keep factor for each neuron and decodes the hidden matrix in neuron-major order.
+The injected model step computes `voltage = keep .* membrane + weights * stimulus`.
+Its logits are the pre-reset voltage minus the threshold. The loss fits the
+observed spike bits with binary logistic loss, and `train_step!` updates only the
+in-memory hidden weights. Each threshold crossing resets that neuron's voltage
+to zero. Each episode resets membrane and learning traces.
+
+Prepare two JSONL files from session captures. Match the stimulus and observed
+hidden spike bits by hardware tick, using the bank's channel and neuron order.
+Each line has the following shape:
+
+```json
+{"episode_id":"session-a","step_idx":0,"stimulus":[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"observed_spikes":[0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}
+```
+
+`stimulus` contains 16 pre-encoded inputs in [0, 1] and `observed_spikes`
+contains 16 binary values. Keep each episode contiguous and its ticks
+consecutive. Use distinct session IDs in train and test, and keep held-out
+lineages separate upstream. The example accepts aligned frames. For raw v3
+state telemetry, the sidecar above provides the existing encoder. For gameplay
+captures, pin the source revision, feature ordering and tick alignment before
+staging frames from the upstream replay log.
+
+From the repository root:
+
+```sh
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
+julia --project=scripts -e 'using Pkg; Pkg.instantiate()'
+julia --project=. -e 'push!(LOAD_PATH, abspath("scripts")); include("scripts/spikenaut_replay.jl"); SpikenautReplay.main(ARGS)' -- /path/to/merged_v2 train.jsonl test.jsonl ottt
+```
+
+The report gives mismatched and total neuron-tick bits on the same held-out
+frames before and after fitting. Divide mismatches by compared bits for the
+normalized Hamming distance. Replay has no random sampling or shuffling. Record
+the input and bank hashes, Julia version and rule for reproducibility. Both
+`eprop` and `ottt` exercise the package callbacks. With a single timestep per
+update, their gradient formulas coincide.
+
+This is a Float32 reference initialized from Q8.8 words. Its comparison covers
+hidden spikes. FPGA arithmetic, readout, STDP updates, and weight readback need
+separate qualification. The checked-in tests exercise synthetic frames.
+
 ## License
 
 This project is dual-licensed under either the [MIT License](LICENSE) or the [Apache License 2.0](LICENSE-APACHE), at your option.
