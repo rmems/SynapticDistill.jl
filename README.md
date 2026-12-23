@@ -240,6 +240,13 @@ state telemetry, the sidecar above provides the existing encoder. For gameplay
 captures, pin the source revision, feature ordering and tick alignment before
 staging frames from the upstream replay log.
 
+Stage per-neuron spike bits from a source with K-WTA and inhibitory drive
+both disabled. This replay fires and resets every neuron that crosses its
+threshold. The default upstream frozen replay applies K-WTA and inhibitory
+drive, which change the scored spikes and the membrane carried into later
+ticks. The JSONL rows carry no policy metadata, so verify the source settings
+before staging frames. Aggregate FPGA spike counts cannot supply these bits.
+
 From the repository root:
 
 ```sh
