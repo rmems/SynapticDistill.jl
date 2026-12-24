@@ -233,8 +233,12 @@ Each line has the following shape:
 ```
 
 `stimulus` contains 16 pre-encoded inputs in [0, 1] and `observed_spikes`
-contains 16 binary values. Keep each episode contiguous and its ticks
-consecutive. Use distinct session IDs in train and test, and keep held-out
+contains 16 binary values. Start each episode on the first tick after a
+verified zero-membrane reset and stage that tick as `step_idx: 0`. Keep all
+subsequent ticks consecutive. For one-based logs, convert the original reset
+tick to zero. An excerpt that starts mid-episode needs the preceding frames
+back to the reset boundary, since renumbering the excerpt loses the prior
+membrane state. Use distinct session IDs in train and test, and keep held-out
 lineages separate upstream. The example accepts aligned frames. For raw v3
 state telemetry, the sidecar above provides the existing encoder. For gameplay
 captures, pin the source revision, feature ordering and tick alignment before

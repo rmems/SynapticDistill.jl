@@ -858,7 +858,7 @@ include(joinpath(@__DIR__, "..", "scripts", "spikenaut_replay.jl"))
             return path
         end
         # Train long enough to move neuron 2 across threshold on a fresh tick.
-        train = write_frames("train.jsonl", [frame("train", t, spike) for t in 1:256])
+        train = write_frames("train.jsonl", [frame("train", t, spike) for t in 0:255])
         test = write_frames("test.jsonl", [
             frame("test-a", 0, silent), frame("test-a", 1, spike),
             frame("test-a", 2, silent), frame("test-b", 0, silent),
@@ -899,6 +899,11 @@ include(joinpath(@__DIR__, "..", "scripts", "spikenaut_replay.jl"))
         @test_throws ArgumentError SpikenautReplay.evaluate(dir, train, train)
         gap = write_frames("gap.jsonl", [frame("a", 0, silent), frame("a", 2, spike)])
         @test_throws ArgumentError SpikenautReplay.load_frames(gap)
+        excerpt = write_frames("excerpt.jsonl", [frame("a", 1, spike), frame("a", 2, silent)])
+        @test_throws ArgumentError SpikenautReplay.load_frames(excerpt)
+        later_excerpt = write_frames("later-excerpt.jsonl",
+            [frame("a", 0, silent), frame("b", 1, spike)])
+        @test_throws ArgumentError SpikenautReplay.load_frames(later_excerpt)
         interleaved = write_frames("interleaved.jsonl",
             [frame("a", 0, silent), frame("b", 0, silent), frame("a", 1, spike)])
         @test_throws ArgumentError SpikenautReplay.load_frames(interleaved)

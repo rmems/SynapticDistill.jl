@@ -49,6 +49,8 @@ function load_frames(path)
                     throw(ArgumentError("$location needs consecutive steps within each episode"))
             else
                 episode in seen && throw(ArgumentError("$location has an interleaved episode"))
+                tick == 0 ||
+                    throw(ArgumentError("$location must start the episode at reset (step_idx 0)"))
                 push!(seen, episode)
             end
             stimulus isa AbstractVector && length(stimulus) == WIDTH &&
