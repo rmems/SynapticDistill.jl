@@ -48,11 +48,13 @@ Parse a `.mem` file (one 4-digit hex word per line) as signed Q8.8.
 """
 function read_q88_mem(path::AbstractString)
     out = Float32[]
-    for (i, line) in enumerate(eachline(path))
-        tok = strip(line)
-        isempty(tok) && error("$path:$i: empty line in Q8.8 .mem file")
-        length(tok) == 4 && all(c -> c in "0123456789ABCDEFabcdef", tok) || error("$path:$i: Q8.8 word must be 4 hex digits, got $(repr(tok))")
-        push!(out, q88_to_float(reinterpret(Int16, parse(UInt16, tok, base = 16))))
+    open(path) do io
+        for (i, line) in enumerate(eachline(io))
+            tok = strip(line)
+            isempty(tok) && error("$path:$i: empty line in Q8.8 .mem file")
+            length(tok) == 4 && all(c -> c in "0123456789ABCDEFabcdef", tok) || error("$path:$i: Q8.8 word must be 4 hex digits, got $(repr(tok))")
+            push!(out, q88_to_float(reinterpret(Int16, parse(UInt16, tok, base = 16))))
+        end
     end
     return out
 end
